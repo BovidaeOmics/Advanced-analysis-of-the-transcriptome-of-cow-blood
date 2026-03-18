@@ -1,0 +1,24 @@
+# Express gene analysis process.
+# set workplace
+setwd(“/my/analysis/fold”)
+# load R package
+library(openxlsx)
+# load count.table
+Mycount <- read.xlsx("Mycount.table")
+count <- Mycount[, 3:ncol(Mycount)]
+kb <- Mycount$Length / 1000
+rpk <- count / kb
+tpm <- t(t(rpk)/colSums(rpk) * 1000000)
+tpm.test <- as.data.frame(tpm)
+sum <- rowSums(tpm.test >= 0.1)
+tpm.test$sum <- sum
+tpm.test$percentage <- tpm.test$sum / "samplenumber"
+tpm.test$Length <- c(Mycount$Length)
+tpm.test$Geneid <- c(Mycount$Geneid)
+Mycount.filter <- tpm.test[tpm.test$percentage >= 0.2,]
+write.xlsx(HPcount.filter, file = "MyfilterTPM.xlsx") # output file is TPM results of express gene
+MyTPMGene <- as.data.frame(Mycount.filter$Geneid)
+MyTPMGene <- as.data.frame(MyTPMGene)
+colnames(MyTPMGene) <- "Geneid"
+MyTPMFilterGeneCount <- merge(MyTPMGene, Mycount, by = "Geneid", all = F)
+write.xlsx(MyTPMFilterGeneCount, "MyTPMFilterGeneCount.xlsx") # count of express gene

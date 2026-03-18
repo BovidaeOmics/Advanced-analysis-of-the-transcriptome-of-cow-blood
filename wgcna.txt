@@ -1,0 +1,51 @@
+#WGCNA analysis process.
+# WGCNA 
+library(WGCNA)
+library(reshape2)
+library(stringr)
+library(openxlsx)
+library(writexl)
+options(stringsAsFactors = FALSE) 
+enableWGCNAThreads()
+
+# load data. FPKM conversion of the expressed genes was performed in advance.
+WGCNA_fpkm = read.xlsx("fpkm.xlsx")
+names(WGCNA_fpkm)[names(WGCNA_fpkm) == "Geneid"] <- "sample"
+# prepare
+datExpr0 = as.data.frame(t(WGCNA_fpkm[,-1])) 
+names(datExpr0) = WGCNA_fpkm$sample
+rownames(datExpr0) = names(WGCNA_fpkm[,-1])
+#check missing value
+gsg = goodSamplesGenes(datExpr0, verbose = 3) 
+gsg$allOK 
+if (!gsg$allOK) 
+{ 
+  # Optionally, print the gene and sample names that were removed: 
+  if (sum(!gsg$goodGenes)>0) 
+    printFlush(paste("Removing genes:", paste(names(datExpr0)[!gsg$goodGenes], collapse = ", "))) 
+  if (sum(!gsg$goodSamples)>0) 
+    printFlush(paste("Removing samples:", paste(rownames(datExpr0)[!gsg$goodSamples], collapse = ", "))) 
+  # Remove the offending genes and samples from the data: 
+  datExpr0 = datExpr0[gsg$goodSamples, gsg$goodGenes] 
+}
+
+# data filter
+meanFPKM= 0.5 # change the number as you need
+n=nrow(datExpr0) 
+datExpr0[n+1,]=apply(datExpr0[c(1:nrow(datExpr0)),],2,mean) 
+datExpr0=datExpr0[1:n,datExpr0[n+1,] > meanFPKM] 
+filtered_fpkm=t(datExpr0) 
+filtered_fpkm=data.frame(rownames(filtered_fpkm),filtered_fpkm) 
+names(filtered_fpkm)[1]="sample" 
+head(filtered_fpkm) 
+write.table(filtered_fpkm, file="mRNA.symbol.uniq.filter.txt", row.names=F, col.names=T,quote=FALSE,sep="\t")
+
+# sampel filter
+sampleTree = hclust(dist(datExpr0), method = "average") 
+pdf(file = "1.sampleClustering.pdf", family = "serif", width = 15, height = 8) 
+par(cex = 0.6) 
+par(mar = c(0,6,6,0)) 
+plot(sampleTree, main = "Sample clustering to detect outliers", sub="", xlab="", cex.lab = 2, cex.axis = 1.5, cex.main = 2) 
+### Plot a line to show the cut 
+abline(h = 25000, col = "red")
+dev.off()

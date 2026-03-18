@@ -1,0 +1,40 @@
+# PCA analysis process.
+# load R packages
+library(openxlsx)
+library(dplyr)
+library(ggplot2)
+library(DESeq2)
+library(limma)
+library(tidyverse)
+library(ComplexHeatmap)
+library(circlize)
+# load file (express gene count and group information file)
+cowinfo <- read.xlsx("./cowinfo.xlsx")
+expcount <- read.xlsx("./MyTPMFilterGeneCount.xlsx")
+count <- select(expcount, cowinfo$Sample) # sort by stage
+# draw PCA plot
+data = count
+data <- t(data)
+data.pca <- prcomp(data, scale. = T)
+screeplot(data.pca,npcs = 6,type = "barplot")
+pca.scores <- as.data.frame(data.pca$x)
+cowinfo$Period <- factor(cowinfo$Period, levels = c("Early lactation", "Mid-lactation", "Late lactation", "Dry period"))
+cowinfo$Group <- factor(cowinfo$Group, levels = c("LP", "HP"))
+pdf("PCA.pdf", family = "serif", height = 2.8, width = 4)
+ggplot(pca.scores,aes(PC1,PC2,col=cowinfo$Period, shape = cowinfo$Group)) +
+  geom_point(size = 1.5, alpha = 0.7, stroke = 1) +
+  scale_shape_manual(values = c(16, 17)) +
+  theme_classic() +
+  theme(legend.position = "right",
+        plot.title = element_text(hjust = 0.5),
+        panel.background = element_rect(fill = "white"),
+        plot.background = element_rect(fill = "white")) +
+  theme(plot.title = element_text(hjust = 0.5),
+        axis.title.x = element_text(colour = "black"),
+        axis.text.x = element_text(colour = "black"),
+        axis.title.y = element_text(colour = "black"),
+        axis.text.y = element_text(colour = "black")) +
+  labs(x="PC1",y="PC2",title = "PCA analysis")+
+  guides(color = guide_legend("Groups"),
+         shape = guide_legend("Period"))
+dev.off() # Get the PCA plot, named PCA.pdf

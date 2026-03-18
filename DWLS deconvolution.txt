@@ -1,0 +1,70 @@
+# DWLS deconvolution analysis process
+# Before deconvolution, the average expression file, signature.txt, is obtained from the single cell file.
+sce <- NormalizeData(object = sce,normalization.method = "LogNormalize",scale.factor = 10000)
+scData <- GetAssayData(object = sce,assay = "RNA", layer = "data")
+true_cell_labels <- as.character(sce$celltype) 
+length(true_cell_labels) == ncol(scData)  
+Signature <- buildSignatureMatrixUsingSeurat(scdata = scData, id = true_cell_labels, path = "./DWLS_signature", diff.cutoff = 0.5, pval.cutoff = 0.01, f = 100)
+
+bulkData <- read.table("exp_gene_count.txt", sep = "\t", header = T)
+info <- read.xlsx("info.xlsx")
+info$Group <- factor(info$Group, levels = c("LP", "HP"))
+info <- info[order(info$Group), ]
+sample_order <- info[[1]] |> as.character()
+bulkData <- bulkData |> select(1, all_of(sample_order))
+allCounts_OLS<-NULL
+allCounts_SVR<-NULL
+allCounts_DWLS<-NULL
+for(j in 1:(dim(bulkData)[2]-1)){
+  S<-Sig
+  Bulk<-bulkData[,j+1]
+  names(Bulk)<-bulkData[,1]
+  Genes<-intersect(rownames(S),names(Bulk))
+  B<-Bulk[Genes]
+  S<-S[Genes,]
+  solOLS<-solveOLS(S,B)
+  solDWLS<-solveDampenedWLS(S,B)
+  solSVR<-solveSVR(S,B)
+
+  allCounts_DWLS<-cbind(allCounts_DWLS,solDWLS)
+  allCounts_OLS<-cbind(allCounts_OLS,solOLS)
+  allCounts_SVR<-cbind(allCounts_SVR,solSVR)
+}
+
+save(allCounts_SVR,file="DWLS_signature/allCounts_SVR.RData")
+save(allCounts_DWLS,file="DWLS_signature/allCounts_DWLS.RData")
+save(allCounts_OLS,file="DWLS_signature/allCounts_OLS.RData")
+
+allCounts_DWLS_t <- t(allCounts_DWLS)
+name <- colnames(bulkData[,2:ncol(bulkData)])
+rownames(allCounts_DWLS_t) <- name
+colnames(allCounts_DWLS_t) <- c("B/Plasma cells","Neutrophil cells","T cells","Eosinophil cells","Basophils cells","Non-classical monocyte cells","T/NKT cells","Classical monocyte cells")
+results <- as.matrix(allCounts_DWLS_t[, c(1:8)])
+write.table(results,"DWLS_COUNT.txt",sep = "\t",col.names = T,row.names = T,quote = F)
+
+library(ggplot2)
+library(pheatmap)
+library(ComplexHeatmap)
+
+cellnum <- results[,1:ncol(results)]
+cell.prop<- apply(cellnum, 1, function(x){x/sum(x)})
+data4plot <- data.frame()
+for (i in 1:ncol(cell.prop)) {
+  data4plot <- rbind(
+    data4plot,
+    cbind(cell.prop[,i],rownames(cell.prop),
+          rep(colnames(cell.prop)[i],nrow(cell.prop)
+          )))}
+
+colnames(data4plot)<-c('proportion','celltype','sample')
+data4plot$proportion <- as.numeric(data4plot$proportion)
+pdf("Figure6A.pdf", family = "serif", width = 10, height = 5)
+ggplot(data4plot,aes(sample,proportion,fill=celltype))+
+  geom_bar(stat="identity",position="fill")+
+  scale_fill_manual(values=colors)+
+  ggtitle("cell portation")+
+  theme_classic()+
+  theme(axis.ticks.length=unit(0.5,'cm'),axis.title.x=element_text(size=1))+
+  theme(axis.text.x = element_text(size = 0,angle = 45, hjust = 1, vjust = 1))+
+  guides(fill=guide_legend(title=NULL))
+dev.off()

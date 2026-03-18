@@ -1,0 +1,64 @@
+# TFs analysis process.
+# homer tools script. Run it in linux
+findMotifs.pl DEGs.txt human DEGsTF_results/ -start -800 -end 200 # will get homerResults and knownHomerResults file
+# R analysis
+library(openxlsx)
+# homerResults 
+subString <- function(strings, idx, sep = NA){
+  strings = as.character(strings)
+  if(is.na(sep)){
+    res = as.character(lapply(strings, function(x) paste(strsplit(x, "")[[1]][idx], collapse = "")))
+  } else{
+    res = sapply(strsplit(strings, sep), function(x) x[idx])
+  }
+  return(res)
+}
+summaryHomer <- function(outFolder){
+  homerFolder = paste0(outFolder, "homerResults")
+  xFiles = list.files(homerFolder, ".motif$")
+  xFiles = xFiles[-grep("similar", xFiles)]
+  xFiles = xFiles[-grep("RV", xFiles)]
+  xFiles = xFiles[order(as.numeric(gsub("\\.", "", gsub("motif", "", xFiles))))]
+  texts  = sapply(paste0(homerFolder, "/", xFiles), readLines)
+  chunks = sapply(texts, function(x) strsplit(x[1], "[\t]"))
+  motif = sapply(chunks, function(x) subString(x[1], 2, ">"))
+  match = sapply(chunks, function(x) subString(subString(x[2], 2, "BestGuess:"),  1, "/"))
+  score = sapply(chunks, function(x) rev(strsplit(x[2], "[()]")[[1]])[1])
+  count = sapply(chunks, function(x) subString(x[6], 3, "[T:()]"))
+  ratio = sapply(chunks, function(x) subString(x[6], 2, "[()]"))
+  p_value = sapply(chunks, function(x) subString(x[6], 2, "P:"))
+  xresT = data.frame(motif, 
+                     match, 
+                     score = as.numeric(score), 
+                     count = as.numeric(count),
+                     ratio_perc = as.numeric(gsub("%", "", ratio)), 
+                     p_value = as.numeric(p_value)
+  )
+  rownames(xresT) = gsub(".motif", "", basename(rownames(xresT)))
+  return(xresT)
+}
+homerfile <- c("homer/")
+homer_results <- summaryHomer(homerfile)
+write.xlsx(homer_results, "homer_results.xlsx")
+
+# Take the HP transcription factor as an example, the following code shows how to plot the log plot, need to tidy up the corresponding transcription factor file in advance.
+
+library(ggseqlogo)
+library(ggplot2)
+library(openxlsx)
+
+MYBL2 <- t(read.xlsx("MYBL2.xlsx"))
+p1 <- ggplot() + geom_logo(MYBL2, method="prob") + theme_logo()
+YY1Zf <- t(read.xlsx("YY1(Zf).xlsx"))
+p2 <- ggplot() + geom_logo(YY1Zf, method="prob") + theme_logo()
+PB0016.1_Foxj1_1 <- t(read.xlsx("PB0016.1_Foxj1_1.xlsx"))
+p3 <- ggplot() + geom_logo(PB0016.1_Foxj1_1, method="prob") + theme_logo()
+SOX12 <- t(read.xlsx("SOX12.xlsx"))
+p4 <- ggplot() + geom_logo(SOX12, method="prob") + theme_logo()
+SpiB <- t(read.xlsx("SpiB(ETS).xlsx"))
+p5 <- ggplot() + geom_logo(SpiB, method="prob") + theme_logo()
+
+pdf("TFsLog.pdf", family = "serif", width = 15, height = 8)
+gridExtra::grid.arrange(p1,p2,p3,p4,p5)
+dev.off()
+

@@ -1,0 +1,47 @@
+# Stage-specific DEGs analysis process.
+# Stage specific gene analysis process.
+# In the case of HP stage-specific genes, the other stage processes are the same.
+# HP dry vs other stage
+expr_data <- HPdryVSotherCount
+expr_data <- expr_data[which(rowSums(expr_data)!=0),] 
+expr_data = log2(expr_data) 
+expr_data[expr_data == -Inf] = 0 
+list <- c(rep("Hpdry", 6), rep("Hpother", 112)) %>% factor(., levels = c("Hpdry", "Hpother"), ordered = F)
+list <- model.matrix(~factor(list)+0)  
+colnames(list) <- c("Hpdry", "Hpother")
+df.fit <- lmFit(expr_data, list) 
+df.matrix <- makeContrasts(Hpdry - Hpother , levels = list)
+fit <- contrasts.fit(df.fit, df.matrix)
+fit <- eBayes(fit)
+DEG <- topTable(fit, coef = 1,n = Inf, sort.by="logFC")
+DEG <- na.omit(DEG)
+DEG$regulate <- ifelse(DEG$P.Value > 0.05, "unchanged", ifelse(DEG$logFC > 1, "up-regulated", ifelse(DEG$logFC < -1, "down-regulated", "unchanged")))
+DEG$gene <- rownames(DEG)
+write.xlsx(DEG, "HPdryVSotherDEGs.xlsx")
+
+# When we obtained the specifically expressed genes of the four stages, they were merged and the combined files were used to draw the gene expression heat map.
+data <- rbind(HPdry,HPearly,HPmid,HPlate)
+heatplot <- data_unique
+rownames(heatplot) <- heatplot[,1]
+heatplot[,1] <- NULL
+C <- as.matrix(heatplot)
+for (i in 1:nrow(C)) C[i, ] <- scale(log(unlist(C[i, ] + 1), 2))
+samples <- rep(c('D', 'E','M','L'), c(2,11,51,9))
+Gro = factor(rep(c('D','E','M','L'),times = c(2,11,51,9)))
+Gro = factor(Gro,levels = c('D', 'E','M','L'))
+top_annotation = HeatmapAnnotation(cluster = anno_block(gp = gpar(fill = c("#af601a", "#e67e22", "#f0b27a", "#fae5d3")), labels = c('D', 'E','M','L'), labels_gp = gpar(col = "black", fontsize = 15)))
+pdf("heatmap.pdf", family = "serif", width = 6, height = 5)
+Heatmap(C,
+        col = colorRampPalette(c("skyblue","white","red"))(20), 
+        show_row_names = F, 
+        top_annotation = top_annotation, 
+        column_split = Gro, 
+        column_title = NULL, 
+        show_column_names = F,
+        show_row_dend = F,
+        use_raster = F,
+        cluster_rows = F,
+        cluster_columns = F,
+        show_heatmap_legend = T
+)
+dev.off()

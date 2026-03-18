@@ -1,0 +1,39 @@
+#  Line plot analysis process. This part we need every stage DEGs (Up and Down) number.
+LP/HP_Dry/Early/Mid/Late_StageExpGeneCount <- read.xlsx("./ComStage.xlsx")
+# Same stage Degs analysis in Lp and Hp
+condition <- factor(c(rep("stage1", cownumber1), rep("stage2",cownumber2))) # stage means dry/early/mid/late; cownumber means number of dry/early/mid/late cow
+dds_countdata <- DESeqDataSetFromMatrix(LP/HP_Dry/Early/Mid/Late_StageExpGeneCount, DataFrame(condition), design = ~condition)
+keep = rowSums(counts(dds_countdata)) >= 10
+dds = dds_countdata[keep,]
+dds_countdata <- DESeq(dds)
+resultsNames(dds_countdata)
+res_countdata <- results(dds_countdata, contrast = c("condition","stage1","stage2"))
+res_countdata <- res_countdata[order(res_countdata$pvalue),]
+DE <- subset(res_countdata, pvalue <= 0.05 & (log2FoldChange > 0.1 | log2FoldChange < -0.1))
+DE <- row.names(DE)
+resdata_countdata <- merge(as.data.frame(res_countdata), as.data.frame(counts(dds_countdata,normalize=TRUE)), by = "row.names", sort = FALSE)
+resdata_countdata$Sig <- ifelse(resdata_countdata$pvalue <= 0.05 & abs(resdata_countdata$log2FoldChange) >= 0.1, ifelse(resdata_countdata$log2FoldChange > 0.1, 'Up', 'Down'), 'NA')
+fixed_string <- "NA"
+resdata_countdata_without_NA <- resdata_countdata[!grepl(fixed_string, resdata_countdata$Sig),]
+resdata_countdata_without_NA <- na.omit(resdata_countdata_without_NA)
+write.xlsx(resdata_countdata, "AllExpGenes.xlsx") # This results file including Up, Down and NA regulation genes.
+write.xlsx(resdata_countdata_without_NA, "DEGs.xlsx") # This results file only include Up and Down regulation genes.
+# Line Plot
+Line <- read.xlsx("Statistics.xlsx") # This file form before step. Statistic number of DEGs When get the DEGs.xlsx file.
+Line$period <- factor(Line$period, levels = c("Dry", "Early", "Mid", "Late"))
+Line$Group <- factor(Line$Group, levels = c("All", "UpNum", "DownNum"))
+pdf("LinePlot.pdf", family = "serif", height = 2.5, width = 4)
+ggplot(Line, aes(x = period, y = Number, group = Group, shape = Group, colour = Group, linetype = Group)) +
+  geom_line(size = 1) +
+  geom_point(aes(shape = Group), size = 3) +
+  scale_linetype_manual(values = c("All" = "solid", "UpNum" = "dashed", "DownNum" = "dashed")) +
+  scale_color_manual(values = c("All" = "#D20103", "DownNum" = "#05bcc4", "UpNum" = "#fc837a")) +
+  scale_shape_manual(values = c("All" = 16, "UpNum" = 16, "DownNum" = 16)) +
+  labs(x = " ", y = "Number", color = " ", linetype = " ", shape = " ", title = "LP vs HP DEGs Plot") +
+  theme_bw() +
+  theme(legend.position = "right", plot.background = element_rect(colour = "white"),
+    panel.background=element_rect(fill='transparent', color='white'),
+    line=element_line(color='white'), panel.grid=element_blank(),
+    axis.text.x = element_text(angle = 45, vjust = 1, hjust = 1, colour = "black"),
+    axis.text.y = element_text(colour = "black"))
+dev.off()
